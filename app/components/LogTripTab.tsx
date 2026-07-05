@@ -211,7 +211,7 @@ export default function LogTripTab() {
     ) {
       leg[field] = value as never;
     } else {
-      leg[field] = parseFloat(value) || (0 as never);
+      leg[field] = (parseFloat(value) || 0) as any;
     }
 
     if (field === "leg_status" && value === "Empty") {
