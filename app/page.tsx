@@ -23,10 +23,17 @@ import LogTripTab from "./components/LogTripTab";
 import TripsTab from "./components/TripsTab";
 import AnalyticsTab from "./components/AnalyticsTab";
 import FinanceReportsTab from "./components/FinanceReportsTab";
+import ServiceLogTab from "./components/ServiceLogTab";
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<
-    "dashboard" | "log-trip" | "trips" | "analytics" | "finances" | "settings"
+    | "dashboard"
+    | "log-trip"
+    | "trips"
+    | "analytics"
+    | "finances"
+    | "service-log"
+    | "settings"
   >("dashboard");
 
   // State ya kudhibiti kama sidebar imekunjwa au ipo wazi
@@ -229,6 +236,12 @@ export default function Home() {
       name: "Finances & Reports",
       icon: FileSpreadsheet,
       roles: ["admin"],
+    },
+    {
+      id: "service-log",
+      name: "Service Logs",
+      icon: Settings,
+      roles: ["admin", "manager"],
     },
     { id: "settings", name: "Settings", icon: Settings, roles: ["admin"] },
   ] as const;
@@ -446,6 +459,7 @@ export default function Home() {
           {activeTab === "trips" && <TripsTab />}
           {activeTab === "analytics" && <AnalyticsTab />}
           {activeTab === "finances" && <FinanceReportsTab />}
+          {activeTab === "service-log" && <ServiceLogTab />}
           {activeTab === "settings" && <SettingsTab />}
         </div>
       </div>
