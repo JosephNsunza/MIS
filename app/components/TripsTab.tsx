@@ -94,7 +94,21 @@ export default function TripsTab() {
         .order("trip_date", { ascending: false });
 
       if (error) throw error;
-      setTrips(data || []);
+
+      // 🛠️ TUNASAFISHA DATA HAPA ILI KUTATUA HITILAFU YA TYPESCRIPT
+      const formattedTrips = (data || []).map((trip: any) => ({
+        ...trip,
+        // Kama Supabase inarudisha array, tunachukua gari la kwanza, la sivyo tunabaki nalo kama lilivyo
+        trucks: Array.isArray(trip.trucks)
+          ? trip.trucks[0] || null
+          : trip.trucks || null,
+        // Kama Supabase inarudisha array, tunachukua dereva wa kwanza, la sivyo tunabaki nalo kama lilivyo
+        drivers: Array.isArray(trip.drivers)
+          ? trip.drivers[0] || null
+          : trip.drivers || null,
+      }));
+
+      setTrips(formattedTrips as unknown as Trip[]);
     } catch (err: any) {
       alert(`Imeshindwa kuvuta trips: ${err.message}`);
     } finally {
