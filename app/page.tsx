@@ -235,7 +235,8 @@ export default function Home() {
 
   const filteredMenuItems = allMenuItems.filter((item) => {
     if (!userRole) return item.id === "dashboard";
-    return item.roles.includes(userRole);
+    // Tunaiambia TypeScript kuwa item.roles iangalie userRole kama string ya kawaida ili isilete mgogoro
+    return (item.roles as readonly string[]).includes(userRole);
   });
 
   if (loadingAuth) {
