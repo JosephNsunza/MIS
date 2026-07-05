@@ -14,6 +14,7 @@ import {
   Lock,
   Mail,
   UserPlus,
+  Compass,
 } from "lucide-react";
 
 // Import tabs zetu
@@ -24,12 +25,14 @@ import TripsTab from "./components/TripsTab";
 import AnalyticsTab from "./components/AnalyticsTab";
 import FinanceReportsTab from "./components/FinanceReportsTab";
 import ServiceLogTab from "./components/ServiceLogTab";
+import TripAssessmentTab from "./components/TripAssessmentTab";
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<
     | "dashboard"
     | "log-trip"
     | "trips"
+    | "assessment"
     | "analytics"
     | "finances"
     | "service-log"
@@ -230,6 +233,12 @@ export default function Home() {
       roles: ["admin", "manager", "worker"],
     },
     { id: "trips", name: "Trips", icon: FileText, roles: ["admin", "manager"] },
+    {
+      id: "assessment",
+      name: "Trip Assessment",
+      icon: Compass,
+      roles: ["admin", "manager"],
+    },
     { id: "analytics", name: "Analytics", icon: BarChart3, roles: ["admin"] },
     {
       id: "finances",
@@ -457,6 +466,7 @@ export default function Home() {
           {activeTab === "dashboard" && <DashboardTab />}
           {activeTab === "log-trip" && <LogTripTab />}
           {activeTab === "trips" && <TripsTab />}
+          {activeTab === "assessment" && <TripAssessmentTab />}
           {activeTab === "analytics" && <AnalyticsTab />}
           {activeTab === "finances" && <FinanceReportsTab />}
           {activeTab === "service-log" && <ServiceLogTab />}
