@@ -68,7 +68,6 @@ export default function Home() {
 
   // 1. Vuta au weka Role ya Mtumiaji
   async function fetchUserRole(userId: string, userEmail: string) {
-    // Kagua kwanza kama email ipo kwenye Master Admins bypass
     if (MASTER_ADMINS.includes(userEmail.toLowerCase().trim())) {
       setUserRole("admin");
       setLoadingAuth(false);
@@ -83,12 +82,10 @@ export default function Home() {
         .single();
 
       if (error || !data) {
-        // Kama database ina error 500, angalia kama hakuna data yoyote ili kumpa wa kwanza u-admin
         const { count, error: countError } = await supabase
           .from("user_roles")
           .select("*", { count: "exact", head: true });
 
-        // Ikiwa kuna error ya 500 kwenye count pia, mfumo hautomkwaza mtumiaji mkuu
         if (countError) {
           setUserRole("admin");
           return;
@@ -105,7 +102,7 @@ export default function Home() {
         setUserRole(data.role as "admin" | "manager" | "worker");
       }
     } catch (err) {
-      setUserRole("admin"); // Fallback salama
+      setUserRole("admin");
     } finally {
       setLoadingAuth(false);
     }
@@ -155,7 +152,6 @@ export default function Home() {
 
     try {
       if (authMode === "signin") {
-        // --- SIGN IN LOGIC ---
         const { data: authData, error: signInError } =
           await supabase.auth.signInWithPassword({
             email: formattedEmail,
@@ -174,7 +170,6 @@ export default function Home() {
           authData.session.user.email || "",
         );
       } else {
-        // --- SIGN UP LOGIC ---
         const { data: signUpData, error: signUpError } =
           await supabase.auth.signUp({
             email: formattedEmail,
@@ -257,7 +252,6 @@ export default function Home() {
 
   const filteredMenuItems = allMenuItems.filter((item) => {
     if (!userRole) return item.id === "dashboard";
-    // Tunaiambia TypeScript kuwa item.roles iangalie userRole kama string ya kawaida ili isilete mgogoro
     return (item.roles as readonly string[]).includes(userRole);
   });
 
@@ -272,7 +266,7 @@ export default function Home() {
     );
   }
 
-  // ==================== A: AUTH GATE SCREEN (SIGN IN / SIGN UP) ====================
+  // ==================== A: AUTH GATE SCREEN ====================
   if (!session) {
     return (
       <div className="h-screen w-screen bg-slate-950 flex items-center justify-center px-4 font-sans text-gray-200">
@@ -395,46 +389,47 @@ export default function Home() {
           )}
         </button>
 
-        <div>
-          <div
-            className={`p-6 border-b border-slate-800 flex items-center ${isCollapsed ? "justify-center" : "space-x-3"}`}
-          >
-            <div className="bg-emerald-500 w-3 h-3 rounded-full animate-pulse shrink-0" />
-            {!isCollapsed && (
-              <span className="font-black text-white text-sm tracking-widest uppercase transition-all">
-                MIS Fleet OS
-              </span>
-            )}
-          </div>
-
-          <nav className="px-4 py-6 space-y-1.5 overflow-y-auto">
-            {filteredMenuItems.map((item) => {
-              const isActive = activeTab === item.id;
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  title={isCollapsed ? item.name : undefined}
-                  className={`w-full flex items-center px-4 py-3 rounded-xl text-xs font-bold tracking-wide transition-all ${
-                    isActive
-                      ? "bg-emerald-600 text-white shadow-md"
-                      : "hover:bg-slate-800/60 hover:text-white text-slate-400"
-                  } ${isCollapsed ? "justify-center" : "space-x-3.5"}`}
-                >
-                  <Icon
-                    className={`w-5 h-5 shrink-0 ${isActive ? "text-white" : "text-slate-400"}`}
-                  />
-                  {!isCollapsed && (
-                    <span className="transition-all">{item.name}</span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+        {/* POLISHED: Logo na Sehemu ya Juu ya Sidebar (Imewekewa shrink-0 kuzuia isibonyezwe) */}
+        <div
+          className={`p-6 border-b border-slate-800 flex items-center shrink-0 ${isCollapsed ? "justify-center" : "space-x-3"}`}
+        >
+          <div className="bg-emerald-500 w-3 h-3 rounded-full animate-pulse shrink-0" />
+          {!isCollapsed && (
+            <span className="font-black text-white text-sm tracking-widest uppercase transition-all">
+              MIS Fleet OS
+            </span>
+          )}
         </div>
 
-        <div className="p-4 border-t border-slate-800 flex flex-col items-center space-y-2">
+        {/* POLISHED: Nav sasa inajaza nafasi yote iliyobaki kwa usahihi (flex-1) na inajitegemea kwa scroll peke yake ikizidi (min-h-0 overflow-y-auto) */}
+        <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto min-h-0">
+          {filteredMenuItems.map((item) => {
+            const isActive = activeTab === item.id;
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                title={isCollapsed ? item.name : undefined}
+                className={`w-full flex items-center px-4 py-3 rounded-xl text-xs font-bold tracking-wide transition-all ${
+                  isActive
+                    ? "bg-emerald-600 text-white shadow-md"
+                    : "hover:bg-slate-800/60 hover:text-white text-slate-400"
+                } ${isCollapsed ? "justify-center" : "space-x-3.5"}`}
+              >
+                <Icon
+                  className={`w-5 h-5 shrink-0 ${isActive ? "text-white" : "text-slate-400"}`}
+                />
+                {!isCollapsed && (
+                  <span className="transition-all">{item.name}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* POLISHED: Sehemu ya Logout sasa imeganda chini salama (shrink-0) bila kumezwa na urefu wa menu */}
+        <div className="p-4 border-t border-slate-800 flex flex-col items-center space-y-2 shrink-0 bg-slate-900/90">
           {!isCollapsed && (
             <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest truncate">
               {userRole}
