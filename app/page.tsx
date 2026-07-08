@@ -389,7 +389,7 @@ export default function Home() {
           )}
         </button>
 
-        {/* POLISHED: Logo na Sehemu ya Juu ya Sidebar (Imewekewa shrink-0 kuzuia isibonyezwe) */}
+        {/* Logo na Sehemu ya Juu ya Sidebar */}
         <div
           className={`p-6 border-b border-slate-800 flex items-center shrink-0 ${isCollapsed ? "justify-center" : "space-x-3"}`}
         >
@@ -401,8 +401,8 @@ export default function Home() {
           )}
         </div>
 
-        {/* POLISHED: Nav sasa inajaza nafasi yote iliyobaki kwa usahihi (flex-1) na inajitegemea kwa scroll peke yake ikizidi (min-h-0 overflow-y-auto) */}
-        <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto min-h-0">
+        {/* IBORESHWA: Orodha ya Menu sasa ina Premium Custom Scrollbar ya Tailwind */}
+        <nav className="flex-1 px-4 py-6 space-y-1.5 min-h-0 overflow-y-auto [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-800 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-700 select-none">
           {filteredMenuItems.map((item) => {
             const isActive = activeTab === item.id;
             const Icon = item.icon;
@@ -428,7 +428,7 @@ export default function Home() {
           })}
         </nav>
 
-        {/* POLISHED: Sehemu ya Logout sasa imeganda chini salama (shrink-0) bila kumezwa na urefu wa menu */}
+        {/* Sehemu ya Logout chini kabisa */}
         <div className="p-4 border-t border-slate-800 flex flex-col items-center space-y-2 shrink-0 bg-slate-900/90">
           {!isCollapsed && (
             <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest truncate">
