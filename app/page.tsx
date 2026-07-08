@@ -15,6 +15,7 @@ import {
   Mail,
   UserPlus,
   Compass,
+  Wrench,
 } from "lucide-react";
 
 // Import tabs zetu
@@ -244,7 +245,7 @@ export default function Home() {
     {
       id: "service-log",
       name: "Service Logs",
-      icon: Settings,
+      icon: Wrench,
       roles: ["admin", "manager"],
     },
     { id: "settings", name: "Settings", icon: Settings, roles: ["admin"] },
