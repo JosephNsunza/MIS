@@ -18,7 +18,9 @@ import {
   Scale,
   CloudLightning,
   Loader2,
-  MapPin, // Imeongezwa kwa ajili ya stopover field icon
+  MapPin,
+  X, // Imeongezwa kufunga modal
+  Eye, // Imeongezwa kwa ajili ya batani ya jedwali
 } from "lucide-react";
 
 interface CostExpense {
@@ -30,7 +32,7 @@ interface CostExpense {
 interface RouteLeg {
   start_point: string;
   end_point: string;
-  stopover_point?: string; // Imeongezwa kuhifadhi stopover kwenye kila leg
+  stopover_point?: string;
   is_loaded: boolean;
   distance_km: number;
   fuel_price_per_liter: number;
@@ -58,7 +60,7 @@ export default function TripAssessmentTab() {
   const [legs, setLegs] = useState<RouteLeg[]>([]);
   const [startPoint, setStartPoint] = useState("");
   const [endPoint, setEndPoint] = useState("");
-  const [stopoverPoint, setStopoverPoint] = useState(""); // State mpya ya Stop Point
+  const [stopoverPoint, setStopoverPoint] = useState("");
   const [isLoaded, setIsLoaded] = useState(true);
   const [distanceKm, setDistanceKm] = useState("");
   const [fuelPrice, setFuelPrice] = useState("3,200");
@@ -84,6 +86,13 @@ export default function TripAssessmentTab() {
     [],
   );
   const [expenseBenchmarkMsg, setExpenseBenchmarkMsg] = useState("");
+
+  // --- MPYA: STATES ZA HISTORIA, PAGINATION NA MODAL ---
+  const [savedTrips, setSavedTrips] = useState<any[]>([]);
+  const [loadingTrips, setLoadingTrips] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const tripsPerPage = 5;
+  const [selectedTrip, setSelectedTrip] = useState<any | null>(null);
 
   const parseRawNumber = (commaString: string): number => {
     if (!commaString) return 0;
@@ -157,9 +166,28 @@ export default function TripAssessmentTab() {
     }
   };
 
+  // MPYA: Kazi ya kuvuta orodha ya safari zote zilizohifadhiwa DB
+  const fetchSavedTripsList = async () => {
+    setLoadingTrips(true);
+    try {
+      const { data, error } = await supabase
+        .from("trips_assessed")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (!error && data) {
+        setSavedTrips(data);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingTrips(false);
+    }
+  };
+
   useEffect(() => {
     fetchFuelRates();
     fetchHistoricalAnalytics();
+    fetchSavedTripsList(); // Kuvuta historia wakati wa kuanza app
   }, []);
 
   useEffect(() => {
@@ -191,7 +219,6 @@ export default function TripAssessmentTab() {
     }
     setFetchingGoogleDistance(true);
     try {
-      // Tumeongeza &stopover parameter kwenye API Call
       const res = await fetch(
         `/api/distance?origin=${encodeURIComponent(startPoint)}&destination=${encodeURIComponent(endPoint)}&stopover=${encodeURIComponent(stopoverPoint)}`,
       );
@@ -222,7 +249,7 @@ export default function TripAssessmentTab() {
     const newLeg: RouteLeg = {
       start_point: startPoint,
       end_point: endPoint,
-      stopover_point: stopoverPoint.trim() !== "" ? stopoverPoint : undefined, // Inahifadhi stopover ikipatikana
+      stopover_point: stopoverPoint.trim() !== "" ? stopoverPoint : undefined,
       is_loaded: isLoaded,
       distance_km: parseFloat(distanceKm) || 0,
       fuel_price_per_liter: parseRawNumber(fuelPrice) || 3200,
@@ -233,7 +260,7 @@ export default function TripAssessmentTab() {
     setLegs([...legs, newLeg]);
     setStartPoint(endPoint);
     setEndPoint("");
-    setStopoverPoint(""); // Kusafisha input ya stop point baada ya kuongeza leg
+    setStopoverPoint("");
     setDistanceKm("");
     setAllocatedFuel("");
   };
@@ -330,6 +357,12 @@ export default function TripAssessmentTab() {
       if (!error) {
         alert("🎉 Safari imehifadhiwa kikamilifu kwenye Database!");
         fetchHistoricalAnalytics();
+        fetchSavedTripsList(); // Sasisha jedwali la chini mara moja baada ya ku-save
+        // Safisha fomu
+        setLegs([]);
+        setExpenses([]);
+        setRatePerTon("");
+        setCurrentStep(1);
       } else {
         alert("Kuna tatizo limejitokeza wakati wa kuhifadhi: " + error.message);
       }
@@ -339,6 +372,12 @@ export default function TripAssessmentTab() {
       setIsSaving(false);
     }
   };
+
+  // Logic ya Pagination ya Jedwali la Historia
+  const indexOfLastTrip = currentPage * tripsPerPage;
+  const indexOfFirstTrip = indexOfLastTrip - tripsPerPage;
+  const currentTrips = savedTrips.slice(indexOfFirstTrip, indexOfLastTrip);
+  const totalPages = Math.ceil(savedTrips.length / tripsPerPage);
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 font-sans bg-slate-50 min-h-screen space-y-8">
@@ -476,7 +515,6 @@ export default function TripAssessmentTab() {
               </div>
 
               <div className="space-y-4 border border-slate-100 p-4 rounded-xl bg-slate-50/50">
-                {/* GRID YA INPUTS: Sasa ina pande nne (grid-cols-4 kwenye desktop) ili kutoshea Stop Point */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-slate-500">
@@ -491,7 +529,6 @@ export default function TripAssessmentTab() {
                     />
                   </div>
 
-                  {/* FEATURE MPYA: Optional Stop Point input field */}
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-indigo-600 flex items-center gap-1">
                       <MapPin className="w-3 h-3" /> Via (Optional)
@@ -616,7 +653,6 @@ export default function TripAssessmentTab() {
                           <span>
                             Leg {i + 1}: {lg.start_point}
                           </span>
-                          {/* Muonekano wa 'via Stop Point' kwenye leg list block */}
                           {lg.stopover_point && (
                             <span className="text-[10px] bg-indigo-50 border border-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded flex items-center gap-0.5 font-medium">
                               via {lg.stopover_point}
@@ -972,6 +1008,346 @@ export default function TripAssessmentTab() {
           })}
         </div>
       </div>
+
+      {/* ==================== FEATURE MPYA: HISTORY TABLE & PAGINATION ==================== */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div className="border-b border-slate-100 pb-3">
+          <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+            <CheckCircle className="w-5 h-5 text-emerald-600" /> Assessed Trips
+            History Log
+          </h3>
+          <p className="text-xs text-slate-500">
+            Orodha kamili ya safari zote mlizozifanyia tathmini. Bonyeza ili
+            kuona mchanganuo wa mafuta na gharama zake.
+          </p>
+        </div>
+
+        {loadingTrips ? (
+          <div className="text-center py-6 text-xs text-slate-400 font-bold uppercase tracking-wider flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-indigo-600" /> Inavuta
+            kumbukumbu...
+          </div>
+        ) : savedTrips.length === 0 ? (
+          <div className="text-center py-8 text-xs text-slate-400 font-semibold">
+            Hakuna safari zilizohifadhiwa bado kwenye database yako.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="overflow-x-auto rounded-xl border border-slate-100">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 font-black uppercase tracking-wider border-b border-slate-100">
+                    <th className="p-4">Tarehe</th>
+                    <th className="p-4">Aina</th>
+                    <th className="p-4">Jumla Umbali</th>
+                    <th className="p-4">Mapato</th>
+                    <th className="p-4">Gharama Kuu</th>
+                    <th className="p-4">Faida Safi</th>
+                    <th className="p-4 text-center">Mchanganuo</th>
+                  </tr>
+                </thead>
+                <tbody className="font-semibold text-slate-700 divide-y divide-slate-50">
+                  {currentTrips.map((trip) => (
+                    <tr
+                      key={trip.id}
+                      className="hover:bg-slate-50/80 transition-colors"
+                    >
+                      <td className="p-4 text-slate-500">
+                        {new Date(trip.created_at).toLocaleDateString("en-GB")}
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${trip.trip_type === "multi-leg" ? "bg-purple-50 text-purple-700" : "bg-blue-50 text-blue-700"}`}
+                        >
+                          {trip.trip_type}
+                        </span>
+                      </td>
+                      <td className="p-4 font-bold text-slate-900">
+                        {trip.total_distance} KM
+                      </td>
+                      <td className="p-4 text-emerald-600">
+                        TSh {trip.gross_revenue?.toLocaleString()}
+                      </td>
+                      <td className="p-4 text-rose-500">
+                        TSh {trip.total_cost?.toLocaleString()}
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`font-black ${trip.net_profit >= 900000 ? "text-emerald-600" : "text-rose-600"}`}
+                        >
+                          TSh {trip.net_profit?.toLocaleString()}
+                        </span>
+                      </td>
+                      <td className="p-4 text-center">
+                        <button
+                          onClick={() => setSelectedTrip(trip)}
+                          className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10px] uppercase tracking-wide px-3 py-1.5 rounded-lg inline-flex items-center gap-1 shadow-sm transition"
+                        >
+                          <Eye className="w-3 h-3" /> Fungua
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* BUTTONS ZA PAGINATION */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                <span className="text-xs text-slate-500 font-medium">
+                  Ukurasa <strong>{currentPage}</strong> kati ya{" "}
+                  <strong>{totalPages}</strong>
+                </span>
+                <div className="flex gap-1.5">
+                  <button
+                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                    disabled={currentPage === 1}
+                    className="p-1.5 rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() =>
+                      setCurrentPage((p) => Math.min(p + 1, totalPages))
+                    }
+                    disabled={currentPage === totalPages}
+                    className="p-1.5 rounded-lg border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white transition"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ==================== FEATURE MPYA: PREMIUM DETAILS MODAL ==================== */}
+      {selectedTrip && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-slate-900 text-slate-100 border border-slate-800 w-full max-w-2xl rounded-3xl p-6 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:bg-slate-800 [&::-webkit-scrollbar-thumb]:rounded-full">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest text-indigo-400">
+                  Assessed Trip Breakdown
+                </span>
+                <h4 className="text-sm font-black text-white mt-0.5">
+                  Mchanganuo Kamili wa Safari (ID: #
+                  {selectedTrip.id.toString().slice(-4)})
+                </h4>
+              </div>
+              <button
+                onClick={() => setSelectedTrip(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-xl bg-slate-800/50 hover:bg-slate-800 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Top Cards (Revenue / Cost / Profit Summary) */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="bg-slate-800/40 border border-slate-800 p-3 rounded-2xl">
+                <span className="text-[9px] font-bold text-slate-400 uppercase block">
+                  Mapato Kuu
+                </span>
+                <span className="text-xs font-black text-emerald-400">
+                  TSh {selectedTrip.gross_revenue?.toLocaleString()}
+                </span>
+              </div>
+              <div className="bg-slate-800/40 border border-slate-800 p-3 rounded-2xl">
+                <span className="text-[9px] font-bold text-slate-400 uppercase block">
+                  Gharama Zote
+                </span>
+                <span className="text-xs font-black text-rose-400">
+                  TSh {selectedTrip.total_cost?.toLocaleString()}
+                </span>
+              </div>
+              <div className="bg-slate-800/40 border border-slate-800 p-3 rounded-2xl">
+                <span className="text-[9px] font-bold text-slate-400 uppercase block">
+                  Faida Safi
+                </span>
+                <span
+                  className={`text-xs font-black ${selectedTrip.net_profit >= 900000 ? "text-emerald-400" : "text-rose-400"}`}
+                >
+                  TSh {selectedTrip.net_profit?.toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            {/* 1. KILOMETER PER LEG SECTION */}
+            <div className="space-y-2">
+              <h5 className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <Navigation className="w-3.5 h-3.5 text-indigo-400" />{" "}
+                Mchanganuo wa Umbali kwa Node (Legs)
+              </h5>
+              <div className="space-y-1.5">
+                {Array.isArray(selectedTrip.legs_json) &&
+                  selectedTrip.legs_json.map((lg: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className="bg-slate-950/40 border border-slate-800 p-3 rounded-xl flex items-center justify-between text-xs"
+                    >
+                      <div>
+                        <div className="font-bold text-white flex flex-wrap items-center gap-1">
+                          <span>
+                            Leg {idx + 1}: {lg.start_point}
+                          </span>
+                          {lg.stopover_point && (
+                            <span className="text-[9px] bg-indigo-950/60 border border-indigo-900 text-indigo-400 px-1 py-0.5 rounded">
+                              via {lg.stopover_point}
+                            </span>
+                          )}
+                          <span>➔ {lg.end_point}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-0.5 font-medium">
+                          Hali ya gari:{" "}
+                          <strong
+                            className={
+                              lg.is_loaded
+                                ? "text-emerald-400"
+                                : "text-amber-400"
+                            }
+                          >
+                            {lg.is_loaded ? "LOADED" : "EMPTY"}
+                          </strong>{" "}
+                          ({lg.applied_rate} L/KM)
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-black text-white block">
+                          {lg.distance_km} KM
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+              <div className="flex justify-between items-center px-3 text-[11px] font-bold text-slate-400">
+                <span>Jumla Kuu ya Umbali:</span>
+                <span className="text-white font-black">
+                  {selectedTrip.total_distance} KM
+                </span>
+              </div>
+            </div>
+
+            {/* 2. FUEL RECONCILIATION & VARIANCE */}
+            <div className="bg-slate-950/40 border border-slate-800 p-4 rounded-2xl space-y-3 text-xs">
+              <h5 className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1 border-b border-slate-800 pb-1.5">
+                <Fuel className="w-3.5 h-3.5 text-indigo-400" /> Ulinganisho na
+                Tofauti ya Mafuta (Fuel Reconciliation)
+              </h5>
+
+              {(() => {
+                let systemFuel = 0;
+                let givenFuel = 0;
+                if (Array.isArray(selectedTrip.legs_json)) {
+                  selectedTrip.legs_json.forEach((l: any) => {
+                    systemFuel += l.distance_km * l.applied_rate;
+                    givenFuel += l.allocated_fuel_liters || 0;
+                  });
+                }
+                const diffFuel = givenFuel > 0 ? givenFuel - systemFuel : 0;
+
+                return (
+                  <div className="space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">
+                        Mafuta ya Mfumo (Estimated):
+                      </span>
+                      <span className="font-bold text-white">
+                        {Math.round(systemFuel)} Lita
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">
+                        Mafuta tuliyompa Dereva (Allocated):
+                      </span>
+                      <span className="font-bold text-amber-400">
+                        {givenFuel > 0
+                          ? `${givenFuel} Lita`
+                          : "Hayakujazwa kwenye fomu"}
+                      </span>
+                    </div>
+                    {givenFuel > 0 && (
+                      <div className="flex justify-between border-t border-slate-800/80 pt-2 text-[11px] font-bold">
+                        <span className="text-slate-400">
+                          Tofauti Kuu ya Mafuta (Variance):
+                        </span>
+                        <span
+                          className={`font-black ${diffFuel > 0 ? "text-rose-400" : "text-emerald-400"}`}
+                        >
+                          {diffFuel > 0
+                            ? `+${Math.round(diffFuel)}`
+                            : Math.round(diffFuel)}{" "}
+                          Lita
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-[11px] text-slate-400 border-t border-slate-800/40 pt-1.5">
+                      <span>Gharama ya Jumla ya Mafuta:</span>
+                      <span className="text-white font-black">
+                        TSh {selectedTrip.total_fuel_cost?.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* 3. TRIP EXPENSES BREAKDOWN */}
+            <div className="space-y-2">
+              <h5 className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <DollarSign className="w-3.5 h-3.5 text-indigo-400" />{" "}
+                Mchanganuo wa Gharama za Njiani
+              </h5>
+              <div className="space-y-1.5 max-h-[140px] overflow-y-auto pr-1">
+                {Array.isArray(selectedTrip.expenses_json) &&
+                selectedTrip.expenses_json.length > 0 ? (
+                  selectedTrip.expenses_json.map((ex: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className="bg-slate-950/30 border border-slate-800/60 p-2.5 rounded-xl flex justify-between items-center text-xs"
+                    >
+                      <span className="text-slate-300">
+                        •{" "}
+                        <strong className="text-indigo-400">
+                          [{ex.category}]
+                        </strong>{" "}
+                        {ex.description || "Haina maelezo"}
+                      </span>
+                      <span className="text-rose-400 font-bold">
+                        - TSh {ex.amount?.toLocaleString()}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center py-2 text-[11px] text-slate-500 font-medium">
+                    Hakuna gharama za ziada za njiani zilizorekodiwa kwenye
+                    safari hii.
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-between items-center px-3 text-[11px] font-bold text-slate-400 border-t border-slate-800 pt-2">
+                <span>Jumla Ndogo ya Gharama za Njiani:</span>
+                <span className="text-white font-black">
+                  TSh {selectedTrip.total_ops_expenses?.toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            {/* Footer Alert System Status */}
+            <div className="flex justify-end pt-2 border-t border-slate-800">
+              <button
+                onClick={() => setSelectedTrip(null)}
+                className="bg-slate-800 hover:bg-slate-750 text-white font-black text-xs px-5 py-2.5 rounded-xl transition shadow-sm"
+              >
+                Funga Muonekano
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
