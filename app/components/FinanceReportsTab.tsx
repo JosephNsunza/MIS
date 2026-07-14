@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase"; // Imerekebishwa kuwa path thabiti
+import { supabase } from "@/lib/supabase";
 import {
   FileSpreadsheet,
   Download,
@@ -92,9 +92,36 @@ export default function FinanceReportsTab() {
   // Feature ya jicho - Imewekwa FALSE by default ili namba ziwe hidden zikiload
   const [showValues, setShowValues] = useState<boolean>(false);
 
+  // FEATURE MPYA: Kuhifadhi safari zilizolipiwa kwa dharura bila database (Local Overrides)
+  const [localPaidTrips, setLocalPaidTrips] = useState<{
+    [key: string]: boolean;
+  }>({});
+
+  // Pakia safari zilizolipiwa huko nyuma kwenye kivinjari
+  useEffect(() => {
+    const saved = localStorage.getItem("local_paid_trips");
+    if (saved) {
+      try {
+        setLocalPaidTrips(JSON.parse(saved));
+      } catch (e) {
+        console.error("Kushindwa kusoma local_paid_trips", e);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     fetchFinancialData();
-  }, [fromDate, toDate]);
+  }, [fromDate, toDate, localPaidTrips]); // Ongeza localPaidTrips hapa ili trigger data irejee upya
+
+  // Kazi ya kubadilisha hali ya malipo ki-lokal
+  const toggleLocalPaymentStatus = (tripId: string) => {
+    const updated = {
+      ...localPaidTrips,
+      [tripId]: !localPaidTrips[tripId],
+    };
+    setLocalPaidTrips(updated);
+    localStorage.setItem("local_paid_trips", JSON.stringify(updated));
+  };
 
   const fetchFinancialData = async () => {
     try {
@@ -142,6 +169,12 @@ export default function FinanceReportsTab() {
             if (leg.payment_status) tripPaymentStatus = leg.payment_status;
             if (leg.advance_paid) advancePaid += Number(leg.advance_paid);
           });
+
+          // Angalia kama mtumiaji amelazimisha malipo ya safari hii kuwa "Paid" ki-lokal
+          const isOverriddenPaid = localPaidTrips[trip.id];
+          if (isOverriddenPaid) {
+            tripPaymentStatus = "Paid";
+          }
 
           (trip.trip_expenses || []).forEach((exp: any) => {
             const amt = Number(exp.amount || 0);
@@ -223,6 +256,7 @@ export default function FinanceReportsTab() {
           other += tripOtherExpenses;
 
           builtLedger.push({
+            tripId: trip.id, // weka id ya kipekee
             tripCode,
             date: trip.trip_date,
             revenue: tripRevenue,
@@ -727,6 +761,8 @@ export default function FinanceReportsTab() {
           <div className="space-y-3">
             {currentTrips.map((row) => {
               const isExpanded = expandedTrip === row.tripCode;
+              const isLocallyMarkedPaid = localPaidTrips[row.tripId];
+
               return (
                 <div
                   key={row.tripCode}
@@ -750,6 +786,25 @@ export default function FinanceReportsTab() {
                       >
                         {row.paymentStatus}
                       </span>
+
+                      {/* FEATURE MPYA: Kitufe cha kubadilisha status hapo hapo */}
+                      {row.paymentStatus !== "Paid" || isLocallyMarkedPaid ? (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation(); // Kuzuia isifungue meza ya Excel chini
+                            toggleLocalPaymentStatus(row.tripId);
+                          }}
+                          className={`ml-2 px-2 py-1 rounded text-[10px] font-black tracking-wide border uppercase transition-all ${
+                            isLocallyMarkedPaid
+                              ? "bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100"
+                              : "bg-emerald-600 border-emerald-500 text-white hover:bg-emerald-700"
+                          }`}
+                        >
+                          {isLocallyMarkedPaid
+                            ? "Rudisha Pending"
+                            : "Weka Paid ✓"}
+                        </button>
+                      ) : null}
                     </div>
                     <div className="flex items-center space-x-6 text-xs font-bold text-slate-600">
                       <div>
