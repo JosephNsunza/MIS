@@ -202,7 +202,7 @@ export default function TripsTab() {
     const officeEmail = "office@mkusageneraltrades.com";
     const emailSubject = `[TRIP REPORT] - Code: ${trip.trip_code} (${trip.trip_date})`;
 
-    let bodyText = `HODI OFISINI,\n\n`;
+    let bodyText = `Hello Sir,\n\n`;
     bodyText += `HAPA KUNA RIPOTI KAMILI YA SAFARI:\n`;
     bodyText += `========================================\n`;
     bodyText += `Trip Code: ${trip.trip_code}\n`;
@@ -237,7 +237,7 @@ export default function TripsTab() {
       bodyText += `========================================\n\n`;
     }
 
-    bodyText += `Ripoti hii imetolewa kutoka kwenye Fleet Management System.\n`;
+    bodyText += `Ripoti imetolewa na MIS Fleet OS\n`;
 
     try {
       await navigator.clipboard.writeText(bodyText);
