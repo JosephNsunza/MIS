@@ -77,43 +77,65 @@ export default function FinanceReportsTab() {
     new Date().toISOString().substring(0, 7),
   );
 
-  const [bills, setBills] = useState<DynamicBill[]>([
-    { name: "Mshahara wa Dereva", amount: 0 },
-    { name: "Mshahara wa Ofisi", amount: 0 },
-    { name: "Umeme & Maji", amount: 0 },
-  ]);
-
-  const [reserves, setReserves] = useState<DynamicReserve[]>([
-    { accountName: "UTT AMIS Liquid Fund", amount: 0 },
-  ]);
+  const [bills, setBills] = useState<DynamicBill[]>([]);
+  const [reserves, setReserves] = useState<DynamicReserve[]>([]);
 
   const [closingSuccess, setClosingSuccess] = useState<string | null>(null);
-
-  // Feature ya jicho - Imewekwa FALSE by default ili namba ziwe hidden zikiload
   const [showValues, setShowValues] = useState<boolean>(false);
 
-  // FEATURE MPYA: Kuhifadhi safari zilizolipiwa kwa dharura bila database (Local Overrides)
   const [localPaidTrips, setLocalPaidTrips] = useState<{
     [key: string]: boolean;
   }>({});
 
-  // Pakia safari zilizolipiwa huko nyuma kwenye kivinjari
+  const [savedRetainedEarnings, setSavedRetainedEarnings] = useState<number>(0);
+
   useEffect(() => {
-    const saved = localStorage.getItem("local_paid_trips");
-    if (saved) {
+    const savedPaid = localStorage.getItem("local_paid_trips");
+    if (savedPaid) {
       try {
-        setLocalPaidTrips(JSON.parse(saved));
+        setLocalPaidTrips(JSON.parse(savedPaid));
       } catch (e) {
         console.error("Kushindwa kusoma local_paid_trips", e);
       }
     }
-  }, []);
+
+    const fetchLastClosingBalance = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("month_closings")
+          .select("retained_earnings")
+          .order("closing_month", { ascending: false })
+          .limit(1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+          setSavedRetainedEarnings(Number(data[0].retained_earnings || 0));
+        } else {
+          const savedRE = localStorage.getItem("saved_retained_earnings");
+          if (savedRE) {
+            setSavedRetainedEarnings(Number(savedRE));
+          }
+        }
+      } catch (err: any) {
+        console.warn(
+          "Njia ya Supabase imefeli, tunatumia Local Storage fallback:",
+          err.message,
+        );
+        const savedRE = localStorage.getItem("saved_retained_earnings");
+        if (savedRE) {
+          setSavedRetainedEarnings(Number(savedRE));
+        }
+      }
+    };
+
+    fetchLastClosingBalance();
+  }, [selectedMonth]);
 
   useEffect(() => {
     fetchFinancialData();
-  }, [fromDate, toDate, localPaidTrips]); // Ongeza localPaidTrips hapa ili trigger data irejee upya
+  }, [fromDate, toDate, localPaidTrips, savedRetainedEarnings]);
 
-  // Kazi ya kubadilisha hali ya malipo ki-lokal
   const toggleLocalPaymentStatus = (tripId: string) => {
     const updated = {
       ...localPaidTrips,
@@ -153,6 +175,7 @@ export default function FinanceReportsTab() {
         );
 
         let runningAccumulatedBalance = 0;
+        let closingApplied = false;
         const builtLedger: any[] = [];
 
         sortedTrips.forEach((trip, index) => {
@@ -170,7 +193,6 @@ export default function FinanceReportsTab() {
             if (leg.advance_paid) advancePaid += Number(leg.advance_paid);
           });
 
-          // Angalia kama mtumiaji amelazimisha malipo ya safari hii kuwa "Paid" ki-lokal
           const isOverriddenPaid = localPaidTrips[trip.id];
           if (isOverriddenPaid) {
             tripPaymentStatus = "Paid";
@@ -187,12 +209,22 @@ export default function FinanceReportsTab() {
           const initialCashIn = isPaid ? tripRevenue : advancePaid;
           calculatedCashInflows += initialCashIn;
 
+          const tripDateStr = trip.trip_date;
+          const isJulyOrAfter =
+            tripDateStr && tripDateStr.startsWith("2026-07");
+
+          // SAHIHISHO: Tunabadilisha kabisa running balance kuwa ile retained earnings iliyofungwa badala ya kujumlisha!
+          if (isJulyOrAfter && !closingApplied) {
+            runningAccumulatedBalance = savedRetainedEarnings;
+            closingApplied = true;
+          }
+
           const tripOpening = runningAccumulatedBalance;
           const virtualSteps: any[] = [];
 
           virtualSteps.push({
             step: "Opening Balance",
-            description: `Salio lililohamishwa kutoka safari iliyopita`,
+            description: `Salio lililohamishwa (Kutoka mwezi uliopita / Kufunga Hesabu)`,
             cashIn: tripOpening,
             cashOut: 0,
             balance: tripOpening,
@@ -256,7 +288,7 @@ export default function FinanceReportsTab() {
           other += tripOtherExpenses;
 
           builtLedger.push({
-            tripId: trip.id, // weka id ya kipekee
+            tripId: trip.id,
             tripCode,
             date: trip.trip_date,
             revenue: tripRevenue,
@@ -319,7 +351,7 @@ export default function FinanceReportsTab() {
 
   const handleRemoveBillRow = (index: number) => {
     const updated = bills.filter((_, i) => i !== index);
-    setBills(updated.length > 0 ? updated : [{ name: "", amount: 0 }]);
+    setBills(updated);
   };
 
   const handleBillChange = (
@@ -342,9 +374,7 @@ export default function FinanceReportsTab() {
 
   const handleRemoveReserveRow = (index: number) => {
     const updated = reserves.filter((_, i) => i !== index);
-    setReserves(
-      updated.length > 0 ? updated : [{ accountName: "", amount: 0 }],
-    );
+    setReserves(updated);
   };
 
   const handleReserveChange = (
@@ -361,7 +391,6 @@ export default function FinanceReportsTab() {
     setReserves(updated);
   };
 
-  // HESABU ZA CLOSING HALISI
   const totalOverheads = bills.reduce(
     (sum, item) => sum + (item.amount || 0),
     0,
@@ -373,7 +402,6 @@ export default function FinanceReportsTab() {
   const totalCashOutflows = summary.totalExpenses;
   const netBankBalance = cashInflows - totalCashOutflows;
 
-  // Retained Earnings
   const nextMonthOpeningBalance =
     netBankBalance - totalOverheads - totalTransferredReserves;
 
@@ -381,20 +409,67 @@ export default function FinanceReportsTab() {
     e.preventDefault();
     setClosingSuccess(null);
 
-    const validBills = bills.filter(
-      (b) => b.name.trim() !== "" && b.amount > 0,
-    );
-    const validReserves = reserves.filter(
-      (r) => r.accountName.trim() !== "" && r.amount > 0,
-    );
+    try {
+      const { error } = await supabase.from("month_closings").upsert(
+        {
+          closing_month: selectedMonth,
+          gross_profit: summary.netProfit,
+          net_bank_balance: netBankBalance,
+          total_bills: totalOverheads,
+          total_reserves: totalTransferredReserves,
+          retained_earnings: nextMonthOpeningBalance,
+        },
+        { onConflict: "closing_month" },
+      );
 
-    setClosingSuccess(
-      `Ripoti ya kufunga mwezi ${selectedMonth} imekamilika! Kiasi cha TSh ${nextMonthOpeningBalance.toLocaleString()} kimehamishwa kama Opening Balance ya mwezi unaofuata.`,
-    );
+      if (error) throw error;
+
+      setSavedRetainedEarnings(nextMonthOpeningBalance);
+      localStorage.setItem(
+        "saved_retained_earnings",
+        String(nextMonthOpeningBalance),
+      );
+
+      setClosingSuccess(
+        `Ripoti ya kufunga mwezi ${selectedMonth} imehifadhiwa salama kwenye Database! Kiasi cha TSh ${nextMonthOpeningBalance.toLocaleString()} kimehamishwa kama "Opening Balance" mpya kwenye mzunguko wa safari.`,
+      );
+    } catch (err: any) {
+      console.error("❌ Imeshindikana kusave database:", err.message);
+
+      setSavedRetainedEarnings(nextMonthOpeningBalance);
+      localStorage.setItem(
+        "saved_retained_earnings",
+        String(nextMonthOpeningBalance),
+      );
+
+      setClosingSuccess(
+        `Imefungwa ki-local tu (Internet au table haipo): TSh ${nextMonthOpeningBalance.toLocaleString()} imehifadhiwa kama "Opening Balance" kwenye kivinjari.`,
+      );
+    }
 
     setTimeout(() => {
       setClosingSuccess(null);
-    }, 6000);
+    }, 8000);
+  };
+
+  const handleResetOpeningBalance = async () => {
+    const confirmReset = window.confirm(
+      "Je, una uhakika unataka ku-reset salio la kuanzia liwe 0?",
+    );
+    if (!confirmReset) return;
+
+    try {
+      const { error } = await supabase
+        .from("month_closings")
+        .delete()
+        .eq("closing_month", selectedMonth);
+
+      if (error) console.warn("Haikufutika kwenye DB:", error.message);
+    } catch (e) {}
+
+    setSavedRetainedEarnings(0);
+    localStorage.removeItem("saved_retained_earnings");
+    alert("Opening balance ime-reset na sasa imeanza upya na TSh 0!");
   };
 
   const indexOfLastItem = currentPage * itemsPerPage;
@@ -420,7 +495,6 @@ export default function FinanceReportsTab() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          {/* Kitufe cha Jicho la kuficha/kuonyesha namba sensitive */}
           <button
             onClick={() => setShowValues(!showValues)}
             className="bg-slate-700 hover:bg-slate-600 font-bold text-xs py-2 px-4 rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 shrink-0"
@@ -685,7 +759,7 @@ export default function FinanceReportsTab() {
         </div>
       )}
 
-      {/* CASH FLOW VIEW */}
+      {/* CASH VIEW */}
       {activeSubTab === "cash_flow" && (
         <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-6">
           <div>
@@ -753,9 +827,19 @@ export default function FinanceReportsTab() {
                 wa hatua za Excel.
               </p>
             </div>
-            <span className="text-[11px] bg-slate-100 text-slate-600 font-bold px-2.5 py-1 rounded-lg shrink-0 w-max">
-              Jumla: {driverLedger.length} Safari
-            </span>
+            <div className="flex items-center gap-2">
+              {savedRetainedEarnings > 0 && (
+                <button
+                  onClick={handleResetOpeningBalance}
+                  className="text-[10px] bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold px-2 py-1 rounded-lg transition-all"
+                >
+                  Reset Opening Balance (0)
+                </button>
+              )}
+              <span className="text-[11px] bg-slate-100 text-slate-600 font-bold px-2.5 py-1 rounded-lg shrink-0 w-max">
+                Jumla: {driverLedger.length} Safari
+              </span>
+            </div>
           </div>
 
           <div className="space-y-3">
@@ -787,11 +871,10 @@ export default function FinanceReportsTab() {
                         {row.paymentStatus}
                       </span>
 
-                      {/* FEATURE MPYA: Kitufe cha kubadilisha status hapo hapo */}
                       {row.paymentStatus !== "Paid" || isLocallyMarkedPaid ? (
                         <button
                           onClick={(e) => {
-                            e.stopPropagation(); // Kuzuia isifungue meza ya Excel chini
+                            e.stopPropagation();
                             toggleLocalPaymentStatus(row.tripId);
                           }}
                           className={`ml-2 px-2 py-1 rounded text-[10px] font-black tracking-wide border uppercase transition-all ${
@@ -864,14 +947,14 @@ export default function FinanceReportsTab() {
                                   ? step.cashIn > 0
                                     ? step.cashIn.toLocaleString()
                                     : "0"
-                                  : "••••••"}
+                                  : "•••••"}
                               </td>
                               <td className="py-2.5 text-rose-500 font-bold">
                                 {showValues
                                   ? step.cashOut > 0
                                     ? step.cashOut.toLocaleString()
                                     : "0"
-                                  : "••••••"}
+                                  : "•••••"}
                               </td>
                               <td
                                 className={`py-2.5 text-right font-black ${step.balance >= 0 ? "text-slate-800" : "text-rose-600"}`}
@@ -948,8 +1031,8 @@ export default function FinanceReportsTab() {
                   Ufungaji wa Mahesabu ya Mwezi
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Lipa bili za ofisi zilizobaki na panga mgawanyo wa akiba kwa
-                  hiari yako.
+                  Lipa gharama za ofisi na uweke akiba (Sio lazima kujaza kama
+                  hakuna).
                 </p>
               </div>
               <div className="w-36 shrink-0">
@@ -965,113 +1048,141 @@ export default function FinanceReportsTab() {
             <form onSubmit={handleMonthEndClosing} className="space-y-6">
               {/* Bills */}
               <div className="space-y-3">
-                <h4 className="text-xs font-black text-slate-400 uppercase tracking-wider">
-                  1. Gharama za Ofisi & Uendeshaji (Bills / Overheads)
+                <h4 className="text-xs font-black text-slate-400 uppercase tracking-wider flex justify-between items-center">
+                  <span>1. Gharama za Ofisi & Uendeshaji (Bills)</span>
+                  <span className="text-[10px] text-slate-500 font-normal normal-case">
+                    (Sio Lazima)
+                  </span>
                 </h4>
-                <div className="space-y-2.5">
-                  {bills.map((item, index) => (
-                    <div
-                      key={index}
-                      className="flex items-center gap-3 animate-fadeIn"
-                    >
-                      <div className="flex-1">
-                        <input
-                          type="text"
-                          value={item.name}
-                          onChange={(e) =>
-                            handleBillChange(index, "name", e.target.value)
-                          }
-                          placeholder="Jina la Bili"
-                          className="w-full bg-slate-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700"
-                          required
-                        />
-                      </div>
-                      <div className="w-40 sm:w-48">
-                        <input
-                          type={showValues ? "number" : "password"}
-                          value={item.amount || ""}
-                          onChange={(e) =>
-                            handleBillChange(index, "amount", e.target.value)
-                          }
-                          placeholder="Kiasi (TZS)"
-                          className="w-full bg-slate-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700"
-                          required
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveBillRow(index)}
-                        className="p-2 text-slate-400 hover:text-rose-500 rounded-xl transition-all"
+
+                {bills.length === 0 ? (
+                  <div className="p-4 border border-dashed border-gray-200 rounded-xl text-center text-[11px] text-slate-400">
+                    Hakuna gharama za ziada zilizowekwa. Bofya kitufe cha chini
+                    kuongeza.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {bills.map((item, index) => (
+                      <div
+                        key={index}
+                        className="flex items-center gap-3 animate-fadeIn"
                       >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                        <div className="flex-1">
+                          <input
+                            type="text"
+                            value={item.name}
+                            onChange={(e) =>
+                              handleBillChange(index, "name", e.target.value)
+                            }
+                            placeholder="Mf. Mshahara wa Ofisi"
+                            className="w-full bg-slate-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700"
+                            required
+                          />
+                        </div>
+                        <div className="w-40 sm:w-48">
+                          <input
+                            type="number"
+                            value={item.amount || ""}
+                            onChange={(e) =>
+                              handleBillChange(index, "amount", e.target.value)
+                            }
+                            placeholder="Kiasi (TZS)"
+                            className="w-full bg-slate-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700"
+                            required
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveBillRow(index)}
+                          className="p-2 text-slate-400 hover:text-rose-500 rounded-xl transition-all"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleAddBillRow}
                   className="flex items-center gap-1 text-emerald-600 hover:text-emerald-700 text-xs font-bold border border-emerald-200 px-3 py-1.5 rounded-xl"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Ongeza Bili
+                  <Plus className="w-3.5 h-3.5" /> Ongeza Matumizi/Bili
                 </button>
               </div>
 
               {/* Reserves */}
               <div className="space-y-3 pt-2 border-t border-gray-100">
-                <h4 className="text-xs font-black text-slate-400 uppercase tracking-wider">
-                  2. Akiba & Uhamisho wa Fedha (Reserves Allocation)
+                <h4 className="text-xs font-black text-slate-400 uppercase tracking-wider flex justify-between items-center">
+                  <span>2. Akiba & Uhamisho (Reserves)</span>
+                  <span className="text-[10px] text-slate-500 font-normal normal-case">
+                    (Sio Lazima)
+                  </span>
                 </h4>
-                <div className="space-y-2.5">
-                  {reserves.map((item, index) => (
-                    <div
-                      key={index}
-                      className="flex items-center gap-3 animate-fadeIn"
-                    >
-                      <div className="flex-1">
-                        <input
-                          type="text"
-                          value={item.accountName}
-                          onChange={(e) =>
-                            handleReserveChange(
-                              index,
-                              "accountName",
-                              e.target.value,
-                            )
-                          }
-                          placeholder="Akaunti ya Uhamisho"
-                          className="w-full bg-slate-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700"
-                          required
-                        />
-                      </div>
-                      <div className="w-40 sm:w-48">
-                        <input
-                          type={showValues ? "number" : "password"}
-                          value={item.amount || ""}
-                          onChange={(e) =>
-                            handleReserveChange(index, "amount", e.target.value)
-                          }
-                          placeholder="Kiasi (TZS)"
-                          className="w-full bg-slate-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700"
-                          required
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveReserveRow(index)}
-                        className="p-2 text-slate-400 hover:text-rose-500 rounded-xl transition-all"
+
+                {reserves.length === 0 ? (
+                  <div className="p-4 border border-dashed border-gray-200 rounded-xl text-center text-[11px] text-slate-400">
+                    Hakuna akiba yoyote iliyotengwa. Bofya kitufe cha chini
+                    kuongeza.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {reserves.map((item, index) => (
+                      <div
+                        key={index}
+                        className="flex items-center gap-3 animate-fadeIn"
                       >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                        <div className="flex-1">
+                          <input
+                            type="text"
+                            value={item.accountName}
+                            onChange={(e) =>
+                              handleReserveChange(
+                                index,
+                                "accountName",
+                                e.target.value,
+                              )
+                            }
+                            placeholder="Akaunti Mf. UTT AMIS"
+                            className="w-full bg-slate-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-700"
+                            required
+                          />
+                        </div>
+                        <div className="w-40 sm:w-48">
+                          <input
+                            type="number"
+                            value={item.amount || ""}
+                            onChange={(e) =>
+                              handleReserveChange(
+                                index,
+                                "amount",
+                                e.target.value,
+                              )
+                            }
+                            placeholder="Kiasi (TZS)"
+                            className="w-full bg-slate-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700"
+                            required
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveReserveRow(index)}
+                          className="p-2 text-slate-400 hover:text-rose-500 rounded-xl transition-all"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleAddReserveRow}
                   className="flex items-center gap-1 text-indigo-600 hover:text-indigo-700 text-xs font-bold border border-indigo-200 px-3 py-1.5 rounded-xl"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Ongeza Uhamisho
+                  <Plus className="w-3.5 h-3.5" /> Tenga Akiba
                 </button>
               </div>
 
@@ -1086,7 +1197,7 @@ export default function FinanceReportsTab() {
                 type="submit"
                 className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold uppercase tracking-wider py-3 px-4 rounded-xl shadow-md transition-all"
               >
-                Funga Hesabu za Mwezi
+                Kamilisha Kufunga Hesabu za Mwezi
               </button>
             </form>
           </div>
@@ -1228,33 +1339,6 @@ export default function FinanceReportsTab() {
                   </div>
                 );
               })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-slate-50 p-4 rounded-xl border border-gray-100 space-y-1.5">
-              <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Nini
-                Maana ya Grafu Hii?
-              </h4>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                Grafu hii inaonyesha **Ukuaji wa Mtaji Uliobakizwa (Retained
-                Earnings Growth)**. Inapima kiasi gani cha fedha kinarudi ndani
-                ya kampuni ili kuanzisha mzunguko wa miezi ijayo baada ya kutoa
-                gharama zote za malori, ofisi, na mgao wa akiba za uwekezaji.
-              </p>
-            </div>
-            <div className="bg-slate-50 p-4 rounded-xl border border-gray-100 space-y-1.5">
-              <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1">
-                <Percent className="w-3.5 h-3.5 text-indigo-600" /> Afya ya
-                Biashara
-              </h4>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                Kama mstari huu unaenda juu, inamaanisha uwezo wa kampuni
-                kujiendesha yenyewe bila kutegemea tajiri kuongeza pesa kutoka
-                mfukoni mwake unaongezeka. Hii inaruhusu ukuaji wa haraka na
-                uwezo mkubwa wa kuhimili dharura za barabarani.
-              </p>
             </div>
           </div>
         </div>
